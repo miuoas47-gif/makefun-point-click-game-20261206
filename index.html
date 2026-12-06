@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ship It Before the Coffee Runs Out — a point-and-click adventure</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #1d2733; color: #eef2f5;
+    font-family: Georgia, "Times New Roman", serif;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; padding: 16px;
+  }
+  h1 { font-size: 26px; margin: 4px 0 2px; text-align: center; }
+  .sub { color: #9fb3c8; margin: 0 0 14px; text-align: center; font-style: italic; }
+  #game { width: min(960px, 100%); }
+  #scene {
+    position: relative; width: 100%; aspect-ratio: 16 / 9;
+    border: 3px solid #0e141b; border-radius: 12px; overflow: hidden;
+    background: linear-gradient(#f4e3c2 0 62%, #8a5a33 62% 100%);
+  }
+  #scene.server { background: linear-gradient(#20242e 0 62%, #3a3f4d 62% 100%); }
+  .room-label {
+    position: absolute; top: 10px; left: 12px; font-size: 13px;
+    letter-spacing: 2px; text-transform: uppercase; color: #5b4636;
+    background: rgba(255,255,255,.75); padding: 3px 8px; border-radius: 6px;
+  }
+  #scene.server .room-label { color: #dfe6ee; background: rgba(0,0,0,.5); }
+  .hotspot {
+    position: absolute; transform: translate(-50%, -50%);
+    background: rgba(255,255,255,.88); border: 2px solid #5b4636;
+    border-radius: 10px; padding: 8px 10px; cursor: pointer;
+    font-family: inherit; font-size: 15px; color: #2b2118;
+    box-shadow: 0 3px 0 rgba(0,0,0,.25); transition: transform .08s, background .08s;
+  }
+  .hotspot:hover { background: #ffe9a8; transform: translate(-50%, -50%) scale(1.07); }
+  .hotspot .glyph { font-size: 26px; display: block; }
+  .hotspot .name { font-size: 12px; font-weight: bold; }
+  #scene.server .hotspot { border-color: #9fb3c8; }
+  #deployBtn { background: #d23b2e; color: #fff; border-color: #7d1a12; }
+  #deployBtn:hover { background: #ef4a3a; }
+  #message {
+    margin-top: 10px; min-height: 52px; padding: 10px 14px;
+    background: #fbf6ea; color: #2b2118; border-radius: 10px;
+    font-size: 17px; line-height: 1.4;
+  }
+  #log {
+    margin-top: 8px; height: 92px; overflow-y: auto; padding: 8px 12px;
+    background: #141b24; border-radius: 10px; font-size: 13px; color: #b9c8d8;
+  }
+  #log div { margin: 2px 0; }
+  #inventory {
+    margin-top: 8px; min-height: 54px; padding: 8px 10px;
+    background: #2b3644; border-radius: 10px;
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  }
+  #inventory .inv-label { color: #9fb3c8; font-size: 13px; margin-right: 4px; }
+  .inv-item {
+    background: #fbf6ea; color: #2b2118; border: 2px solid #c9a86a;
+    border-radius: 8px; padding: 6px 10px; cursor: pointer; font-family: inherit;
+    font-size: 14px;
+  }
+  .inv-item:hover { background: #ffe9a8; }
+  #stats { margin-top: 8px; color: #9fb3c8; font-size: 13px; text-align: center; }
+  #terminal {
+    display: none; margin-top: 10px; padding: 12px;
+    background: #0d1117; border: 2px solid #3fb950; border-radius: 10px;
+  }
+  #terminal input {
+    width: 220px; padding: 8px; font-family: monospace; font-size: 16px;
+    background: #161b22; color: #7ee787; border: 1px solid #3fb950; border-radius: 6px;
+  }
+  #terminal button {
+    padding: 8px 14px; font-size: 15px; cursor: pointer; border-radius: 6px;
+    border: 1px solid #3fb950; background: #238636; color: #fff; font-family: inherit;
+  }
+  #win {
+    display: none; position: fixed; inset: 0; background: rgba(10,14,20,.82);
+    align-items: center; justify-content: center; z-index: 10;
+  }
+  #win .card {
+    background: #fbf6ea; color: #2b2118; border-radius: 16px; padding: 28px 34px;
+    text-align: center; max-width: 520px; box-shadow: 0 12px 40px rgba(0,0,0,.5);
+  }
+  #win h2 { margin: 0 0 8px; font-size: 30px; }
+  #win button {
+    margin-top: 14px; padding: 10px 20px; font-size: 16px; cursor: pointer;
+    border-radius: 8px; border: none; background: #238636; color: #fff; font-family: inherit;
+  }
+  .hint { color: #9fb3c8; font-size: 13px; text-align: center; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div id="game">
+  <h1>Ship It Before the Coffee Runs Out</h1>
+  <p class="sub">A tiny point-and-click adventure. Click things. Drink coffee. Deploy.</p>
+
+  <div id="scene"><span class="room-label" id="roomLabel">The Office</span></div>
+  <div id="message">You are Pip, junior release agent. The deploy is due, the coffee pot is empty, and the server room is locked. Click around and figure it out.</div>
+
+  <div id="terminal">
+    <span style="color:#7ee787;font-family:monospace">deploy@laptop:~$ enter code &gt; </span>
+    <input id="codeInput" maxlength="20" placeholder="deploy code" autocomplete="off">
+    <button id="codeSubmit">Enter</button>
+    <button id="codeCancel" style="background:#30363d;border-color:#8b949e">Close</button>
+  </div>
+
+  <div id="inventory"><span class="inv-label">Inventory (click an item to use it):</span><span id="invEmpty" style="color:#6b7d8f">empty pockets, big dreams</span></div>
+  <div id="log"></div>
+  <div id="stats"></div>
+  <p class="hint">How to play: click objects in the room to inspect and use them. Click inventory items to use them. Find the key, brew the coffee, read the note, type the code, open the server room, press DEPLOY.</p>
+</div>
+
+<div id="win"><div class="card">
+  <h2>SHIPPED!</h2>
+  <p>You pressed DEPLOY. Lights cascade down the rack. Somewhere, a build turns green, a manager weeps with joy, and Gerald the succulent finally respects you.</p>
+  <p id="winStats"></p>
+  <button id="againBtn">Play again</button>
+</div></div>
+
+<script src="game.js"></script>
+<script>
+(function () {
+  var G = window.PointClickGame;
+  var state = G.newGame();
+
+  // Where each object sits in its scene (percent coordinates).
+  var POSITIONS = {
+    plant:            { x: 12, y: 30 },
+    mug:              { x: 46, y: 55 },
+    coffeeMachine:    { x: 78, y: 38 },
+    drawer:           { x: 46, y: 78 },
+    laptop:           { x: 58, y: 55 },
+    whiteboard:       { x: 30, y: 22 },
+    poster:           { x: 90, y: 18 },
+    door:             { x: 92, y: 62 },
+    serverRack:       { x: 30, y: 45 },
+    deployButton:     { x: 68, y: 50 },
+    fireExtinguisher: { x: 90, y: 70 },
+  };
+  var GLYPHS = {
+    plant: "🪴", mug: "☕", coffeeMachine: "☕", drawer: "🗄️", laptop: "💻",
+    whiteboard: "📋", poster: "🐱", door: "🚪",
+    serverRack: "🖥️", deployButton: "🔴", fireExtinguisher: "🧯",
+  };
+
+  var sceneEl = document.getElementById("scene");
+  var messageEl = document.getElementById("message");
+  var logEl = document.getElementById("log");
+  var invEl = document.getElementById("inventory");
+  var statsEl = document.getElementById("stats");
+  var roomLabel = document.getElementById("roomLabel");
+  var terminalEl = document.getElementById("terminal");
+  var codeInput = document.getElementById("codeInput");
+
+  function render() {
+    // Hotspots for the current scene.
+    sceneEl.querySelectorAll(".hotspot").forEach(function (el) { el.remove(); });
+    G.objectsInScene(state).forEach(function (id) {
+      var obj = G.OBJECTS[id];
+      var pos = POSITIONS[id] || { x: 50, y: 50 };
+      var btn = document.createElement("button");
+      btn.className = "hotspot";
+      btn.id = id === "deployButton" ? "deployBtn" : "";
+      btn.style.left = pos.x + "%";
+      btn.style.top = pos.y + "%";
+      btn.innerHTML = '<span class="glyph">' + (GLYPHS[id] || "✦") + "</span>" +
+        '<span class="name">' + obj.label + "</span>";
+      btn.title = obj.blurb;
+      btn.addEventListener("click", function () { onClick(id); });
+      sceneEl.appendChild(btn);
+    });
+    sceneEl.classList.toggle("server", state.scene === "server");
+    roomLabel.textContent = state.scene === "server" ? "The Server Room" : "The Office";
+
+    // Inventory.
+    invEl.querySelectorAll(".inv-item").forEach(function (el) { el.remove(); });
+    var empty = document.getElementById("invEmpty");
+    empty.style.display = state.inventory.length ? "none" : "";
+    state.inventory.forEach(function (item) {
+      var b = document.createElement("button");
+      b.className = "inv-item";
+      b.textContent = G.ITEMS[item].label;
+      b.title = G.ITEMS[item].blurb;
+      b.addEventListener("click", function () { onUse(item); });
+      invEl.appendChild(b);
+    });
+
+    statsEl.textContent = "Clicks: " + state.clicks +
+      "  ·  Coffee: " + (state.flags.caffeinated ? "in your veins ✓" : state.flags.coffeeBrewed ? "brewed, undrunk" : "none — tragic") +
+      "  ·  Code: " + (state.flags.codeEntered ? "entered ✓" : "unknown") +
+      "  ·  Room: " + (state.scene === "server" ? "server room" : "office");
+
+    if (state.won) {
+      document.getElementById("winStats").textContent =
+        "Finished in " + state.clicks + " clicks. Gerald is proud of you.";
+      document.getElementById("win").style.display = "flex";
+    }
+  }
+
+  function logLine(text) {
+    var div = document.createElement("div");
+    div.textContent = "› " + text;
+    logEl.appendChild(div);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function show(text) {
+    messageEl.textContent = text;
+    logLine(text);
+  }
+
+  function onClick(id) {
+    var before = state.scene;
+    var msg = G.clickObject(state, id);
+    show(msg);
+    // Laptop with a caffeinated brain opens the terminal prompt.
+    if (id === "laptop" && state.flags.caffeinated && !state.flags.codeEntered) {
+      terminalEl.style.display = "block";
+      codeInput.value = "";
+      codeInput.focus();
+    }
+    if (state.scene !== before) terminalEl.style.display = "none";
+    render();
+  }
+
+  function onUse(item) {
+    show(G.useItem(state, item));
+    render();
+  }
+
+  document.getElementById("codeSubmit").addEventListener("click", function () {
+    var code = codeInput.value;
+    show(G.typeCode(state, code));
+    if (state.flags.codeEntered) terminalEl.style.display = "none";
+    render();
+  });
+  codeInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") document.getElementById("codeSubmit").click();
+  });
+  document.getElementById("codeCancel").addEventListener("click", function () {
+    terminalEl.style.display = "none";
+  });
+  document.getElementById("againBtn").addEventListener("click", function () {
+    state = G.newGame();
+    document.getElementById("win").style.display = "none";
+    logEl.innerHTML = "";
+    show("A new day. A new deploy. The coffee pot is empty again. Some things never change.");
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
